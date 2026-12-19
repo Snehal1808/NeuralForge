@@ -1,0 +1,11 @@
+method: moco
+backbone: resnet18
+projection_dim: 128
+queue_size: 4096
+momentum: 0.999
+temperature: 0.2
+optimizer: sgd
+learning_rate: 0.03
+weight_decay: 0.0001
+batch_size: 128
+epochs: 100

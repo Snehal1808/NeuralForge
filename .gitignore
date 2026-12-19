@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+data/
+outputs/checkpoints/*
+outputs/embeddings/*
+outputs/figures/*
+outputs/results/*
+!outputs/**/.gitkeep
+.DS_Store
