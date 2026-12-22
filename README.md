@@ -1,19 +1,29 @@
-
 # NeuralForge — Self-Supervised Representation Learning
 
-NeuralForge is a research-oriented PyTorch framework for implementing and comparing **SimCLR, BYOL, and MoCo** on image datasets. It includes reusable model code, Google Colab notebooks, downstream evaluation, visualization, tests, and a Streamlit research dashboard.
+NeuralForge is a research-oriented PyTorch project implementing and comparing **SimCLR, BYOL, and Momentum Contrast (MoCo)** for visual representation learning. The completed CIFAR-10 benchmark evaluates frozen ResNet-18 representations using linear probing and cosine k-nearest-neighbor (k-NN) classification across three independent pretraining seeds.
 
-> The repository is an implementation scaffold with runnable baseline components. Results are not pre-populated: run the notebooks to generate real measurements.
+> **Benchmark snapshot:** 9 independent SSL pretraining runs (3 methods × seeds 42, 123, 2026), 20 epochs per run. SimCLR achieved the strongest mean downstream results in this specific CIFAR-10 / ResNet-18 setup. See the [full research report](docs/benchmark_report.md) for methodology, seed-wise results, and limitations.
+
+## Results at a glance
+
+Mean ± sample standard deviation across three **pretraining seeds**. Scores are percentages; standard deviations are percentage points.
+
+| Method | Linear-probe accuracy | Linear-probe macro-F1 | k-NN accuracy (k=20) | k-NN macro-F1 |
+|---|---:|---:|---:|---:|
+| **SimCLR** | **69.67 ± 1.73** | **69.51 ± 1.77** | **71.00 ± 1.32** | **70.59 ± 1.36** |
+| BYOL | 55.97 ± 2.85 | 55.27 ± 2.90 | 59.91 ± 3.60 | 59.03 ± 3.77 |
+| MoCo | 57.34 ± 3.11 | 56.89 ± 3.16 | 62.17 ± 2.25 | 61.43 ± 2.25 |
+
+These are exploratory benchmark results, not a universal ranking of SSL algorithms. Only three pretraining seeds were evaluated, and the official CIFAR-10 test set was reused across experiments. Seed-42 protocol parity should be verified before publication.
 
 ## Research workflow
 
-1. Prepare CIFAR-10 / CIFAR-100 / STL-10.
+1. Prepare CIFAR-10 (the project also includes dataset support/configuration for CIFAR-100 and STL-10).
 2. Train a supervised ResNet baseline.
 3. Pretrain SimCLR, BYOL, and MoCo on unlabeled images.
-4. Freeze each encoder and evaluate with linear probing and k-NN.
-5. Fine-tune using 10%, 25%, 50%, and 100% labeled subsets.
-6. Visualize embeddings with t-SNE and UMAP.
-7. Compare results and inspect them in Streamlit.
+4. Freeze each encoder and evaluate representations with linear probing and k-NN.
+5. Explore label efficiency and embedding visualizations.
+6. Compare independent pretraining seeds and aggregate benchmark results.
 
 ## Repository structure
 
@@ -30,28 +40,36 @@ notebooks/            Google Colab notebooks
 app/                  Streamlit dashboard
 tests/                unit tests
 outputs/              generated checkpoints, figures and results
+docs/                 research and benchmark documentation
 ```
 
-## Google Colab quick start
+## Google Colab
 
-1. Upload or clone this repository into Colab.
-2. Open `notebooks/00_setup_and_data.ipynb`.
-3. Run notebooks in numerical order.
-4. In notebook 00, set `PROJECT_DIR` to the cloned repository path and optionally mount Google Drive for persistent outputs.
+The experiment notebooks are designed for Google Colab. The completed multi-seed benchmark used CIFAR-10, ResNet-18, 32×32 images, 20 SSL epochs, batch size 128, and three pretraining seeds (42, 123, 2026). T4 GPU availability and memory vary by session.
 
-For a GitHub repository, replace the clone URL in the notebook with your own repository URL.
+To reproduce or extend the experiments:
+
+1. Clone this repository in a Colab runtime.
+2. Install dependencies from `requirements.txt`.
+3. Run the relevant setup/data notebook.
+4. Run the method-specific SSL pretraining notebook.
+5. Evaluate the selected checkpoint with the linear-probe and k-NN workflow.
+6. Preserve each run's configuration, manifest, training log, checkpoint audit, and evaluation outputs.
+
+Avoid relying on an ephemeral Colab runtime as the only copy of checkpoints and logs. Download or archive artifacts after each run.
 
 ## Local setup
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/Snehal1808/NeuralForge.git
 cd NeuralForge
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+# Windows: .venv\\Scripts\\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Train an algorithm:
+Train an algorithm using the repository CLI:
 
 ```bash
 python train.py --config configs/simclr.yaml
@@ -65,38 +83,37 @@ Evaluate a trained encoder:
 python evaluate.py --config configs/simclr.yaml --checkpoint outputs/checkpoints/simclr_best.pt
 ```
 
-Launch dashboard:
+Launch the dashboard and run tests:
 
 ```bash
 streamlit run app/streamlit_app.py
-```
-
-Run tests:
-
-```bash
 pytest -q
 ```
 
-## Important implementation notes
+## Method summaries
 
-- **SimCLR:** two augmented views, shared encoder/projector, NT-Xent loss.
-- **BYOL:** online and target networks, predictor, stop-gradient targets, EMA target updates.
-- **MoCo:** query/key encoders, momentum updates, negative queue, InfoNCE loss.
-- The CIFAR stem replaces the standard ResNet initial convolution and max-pooling to preserve spatial information.
-- SSL pretraining loaders intentionally ignore labels for the self-supervised objective.
-- The evaluation utilities use held-out test labels only for final reporting. Use a validation split for hyperparameter selection in rigorous experiments.
-- For a fair comparison, use the same data splits, backbone, input resolution, training budget, and labeled subsets.
+- **SimCLR:** two augmented views, shared encoder/projector, and NT-Xent contrastive loss.
+- **BYOL:** online and target networks, predictor, stop-gradient targets, and EMA target updates.
+- **MoCo:** query/key encoders, momentum updates, a negative-sample queue, and InfoNCE loss.
 
-## Compute guidance
+The CIFAR stem adapts ResNet for small 32×32 images. This repository is an educational research implementation, not a bit-for-bit reproduction of the original papers or their large-scale ImageNet recipes.
 
-Start with ResNet-18, CIFAR-10, 32×32 images, batch size 64 or 128, and 10–20 epochs to verify the pipeline. Then scale training. Colab GPU availability and memory vary; reduce batch size if CUDA out-of-memory errors occur. Save checkpoints to Google Drive to avoid losing work when a Colab runtime disconnects.
+## Evaluation protocol and cautions
 
-## Limitations / research cautions
-
-This is an educational research implementation, not a bit-for-bit reproduction of the original papers. Hyperparameters and architecture details differ from canonical large-scale ImageNet recipes. In particular, BYOL target BatchNorm buffer handling and MoCo key-encoder behavior should be validated in experiments. Report all configuration details and multiple seeds before drawing research conclusions.
+- SSL pretraining uses images without labels for the self-supervised objective.
+- Downstream evaluation uses frozen features, a 50-epoch linear probe, and cosine k-NN with k=20 and distance weighting.
+- The reported split is a stratified 45,000 / 5,000 split from the CIFAR-10 training set (random state 42); the official 10,000-image test set was used for reported scores.
+- The linear-probe classifier seed for the later independent-pretraining runs was fixed at 42. The reported variation is pretraining-seed variation.
+- The official test set was reused across experiments. Use a validation set for model selection and reserve a genuinely untouched test set for a confirmatory final evaluation.
+- Three seeds are too few for strong statistical-significance claims. Mean and sample standard deviation are descriptive.
+- Verify exact code/configuration parity for the earlier seed-42 runs before treating all nine runs as a perfectly controlled study.
 
 ## References
 
-- Chen et al., *A Simple Framework for Contrastive Learning of Visual Representations* (SimCLR), ICML 2020.
-- Grill et al., *Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning* (BYOL), NeurIPS 2020.
-- He et al., *Momentum Contrast for Unsupervised Visual Representation Learning* (MoCo), CVPR 2020.
+- Chen et al., *A Simple Framework for Contrastive Learning of Visual Representations*, ICML 2020.
+- Grill et al., *Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning*, NeurIPS 2020.
+- He et al., *Momentum Contrast for Unsupervised Visual Representation Learning*, CVPR 2020.
+
+## Detailed report
+
+See [docs/benchmark_report.md](docs/benchmark_report.md) for the full experimental setup, seed-wise results, interpretation, limitations, and recommended next experiments.
