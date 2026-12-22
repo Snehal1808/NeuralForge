@@ -4,6 +4,9 @@ import streamlit as st
 
 st.set_page_config(page_title="NeuralForge | Benchmark Studio", page_icon="🧠", layout="wide")
 ROOT = Path(__file__).resolve().parents[1]
+import sys
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 RESULTS_PATH = ROOT / "docs" / "benchmark_results.csv"
 REPORT_PATH = ROOT / "docs" / "benchmark_report.md"
 
