@@ -140,12 +140,3 @@ The PDF is the shareable report artifact; the Markdown report contains the bench
 The Streamlit Benchmark Studio also includes a checkpoint-backed **Representation Playground**. Upload an image and one or more matching NeuralForge `*_best.pt` checkpoints for SimCLR, BYOL, or MoCo. The app extracts frozen ResNet-18 encoder features and reports cosine similarity between the original image representation and its horizontally flipped version.
 
 This is an illustrative representation-consistency diagnostic for one image and one transformation. It is not a class prediction, accuracy metric, or substitute for the multi-seed benchmark. Checkpoints are uploaded by the visitor at runtime and are not bundled with the deployed app.
-
-
-### CIFAR-10 image classification playground
-
-The Representation Playground can also run downstream CIFAR-10 predictions when the visitor uploads both:
-- the matching SSL encoder checkpoint (`simclr_best.pt`, `byol_best.pt`, or `moco_best.pt`); and
-- the corresponding trained linear-probe checkpoint exported from the Phase 05 evaluation notebook.
-
-The classifier uses the frozen 512-dimensional ResNet-18 representation and its matching 10-class linear probe. It displays per-class softmax scores and the top predicted class. These scores are not calibrated confidence estimates. The encoder and probe must come from the same method and compatible evaluation run.
