@@ -1,0 +1,13 @@
+method,evaluation,metric,seed_42,seed_123,seed_2026,mean_percent,sample_sd_pp
+SimCLR,Linear probe,Accuracy,67.68,70.56,70.78,69.67,1.73
+SimCLR,Linear probe,Macro-F1,67.47,70.40,70.66,69.51,1.77
+SimCLR,k-NN k=20 cosine,Accuracy,69.50,71.49,72.00,71.00,1.32
+SimCLR,k-NN k=20 cosine,Macro-F1,69.04,71.13,71.60,70.59,1.36
+BYOL,Linear probe,Accuracy,53.08,56.06,58.77,55.97,2.85
+BYOL,Linear probe,Macro-F1,52.30,55.41,58.09,55.27,2.90
+BYOL,k-NN k=20 cosine,Accuracy,56.23,60.08,63.42,59.91,3.60
+BYOL,k-NN k=20 cosine,Macro-F1,55.11,59.34,62.64,59.03,3.77
+MoCo,Linear probe,Accuracy,60.84,56.29,54.88,57.34,3.11
+MoCo,Linear probe,Macro-F1,60.50,55.55,54.63,56.89,3.16
+MoCo,k-NN k=20 cosine,Accuracy,64.76,60.71,61.05,62.17,2.25
+MoCo,k-NN k=20 cosine,Macro-F1,64.02,59.94,60.34,61.43,2.25
