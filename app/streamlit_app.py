@@ -142,8 +142,7 @@ st.header("Representation Playground")
 st.write(
     "Upload a CIFAR-10-sized image and one or more trained SSL checkpoints. "
     "The playground extracts the frozen encoder representation and measures "
-    "how similar it remains after a horizontal flip. It does not produce a "
-    "supervised class prediction."
+    "how similar it remains after a horizontal flip."
 )
 
 with st.expander("How this experiment works", expanded=False):
@@ -236,22 +235,6 @@ for column, method in zip(checkpoint_columns, methods):
             help="Use the matching *_best.pt checkpoint from your NeuralForge training run.",
         )
 
-st.markdown("#### Linear-probe classifiers")
-st.caption(
-    "Upload the matching trained linear-probe weights exported from the Phase 05 "
-    "evaluation notebook. These are separate from the SSL encoder checkpoints."
-)
-classifier_columns = st.columns(3)
-classifier_uploads = {}
-for column, method in zip(classifier_columns, methods):
-    with column:
-        classifier_uploads[method] = st.file_uploader(
-            f"{method} linear probe (.pt)",
-            type=["pt"],
-            key=f"linear_probe_{method.lower()}",
-            help="Exported classifier state from Phase 05; 512 input features and 10 CIFAR-10 classes.",
-        )
-
 if uploaded_image is not None:
     from PIL import Image
     image = Image.open(uploaded_image).convert("RGB")
@@ -335,115 +318,3 @@ if uploaded_image is not None:
             )
 
 
-        # Downstream CIFAR-10 classification using uploaded frozen encoders + linear probes.
-        selected_classifiers = {
-            method: uploaded
-            for method, uploaded in classifier_uploads.items()
-            if uploaded is not None and method in selected_uploads
-        }
-        if selected_classifiers:
-            st.subheader("CIFAR-10 downstream classification")
-            st.caption(
-                "Predictions use the uploaded frozen SSL encoder and its matching "
-                "linear probe. They are model outputs, not calibrated probabilities."
-            )
-            from PIL import Image
-            import torch
-            import torch.nn as nn
-            import torch.nn.functional as F
-            from torchvision import transforms
-
-            cifar_classes = [
-                "airplane", "automobile", "bird", "cat", "deer",
-                "dog", "frog", "horse", "ship", "truck"
-            ]
-            preprocess = transforms.Compose([
-                transforms.Resize((32, 32)),
-                transforms.ToTensor(),
-                transforms.Normalize(
-                    (0.4914, 0.4822, 0.4465),
-                    (0.2470, 0.2435, 0.2616),
-                ),
-            ])
-            input_tensor = preprocess(image.convert("RGB")).unsqueeze(0)
-
-            prediction_rows = []
-            probability_frames = []
-            for method, probe_file in selected_classifiers.items():
-                try:
-                    encoder = load_ssl_encoder(method, selected_uploads[method].getvalue())
-                    probe_payload = torch.load(
-                        __import__("io").BytesIO(probe_file.getvalue()),
-                        map_location="cpu",
-                        weights_only=False,
-                    )
-                    probe_state = probe_payload.get("state_dict", probe_payload)
-                    feature_dim = int(probe_payload.get("feature_dim", 512)) if isinstance(probe_payload, dict) else 512
-                    class_names = probe_payload.get("classes", cifar_classes) if isinstance(probe_payload, dict) else cifar_classes
-                    if feature_dim != 512 or len(class_names) != 10:
-                        raise ValueError("Expected a 512-dimensional probe with 10 CIFAR-10 classes.")
-                    classifier = nn.Linear(feature_dim, 10)
-                    classifier.load_state_dict(probe_state, strict=True)
-                    classifier.eval()
-                    encoder.eval()
-                    with torch.inference_mode():
-                        features = F.normalize(encoder(input_tensor), dim=1)
-                        logits = classifier(features)
-                        probabilities = torch.softmax(logits, dim=1).squeeze(0).numpy()
-                    best_idx = int(probabilities.argmax())
-                    prediction_rows.append({
-                        "Method": method,
-                        "Predicted class": class_names[best_idx],
-                        "Top score": float(probabilities[best_idx]),
-                    })
-                    for class_name, probability in zip(class_names, probabilities):
-                        probability_frames.append({
-                            "Method": method,
-                            "Class": class_name,
-                            "Score": float(probability),
-                        })
-                except Exception as exc:
-                    st.error(f"{method} classifier could not be evaluated: {exc}")
-
-            if prediction_rows:
-                predictions_df = pd.DataFrame(prediction_rows)
-                st.dataframe(
-                    predictions_df.style.format({"Top score": "{:.2%}"}),
-                    use_container_width=True,
-                    hide_index=True,
-                )
-                probability_df = pd.DataFrame(probability_frames)
-                probability_chart = (
-                    alt.Chart(probability_df)
-                    .mark_bar()
-                    .encode(
-                        x=alt.X("Class:N", sort=cifar_classes, title="CIFAR-10 class", axis=alt.Axis(labelAngle=-35)),
-                        y=alt.Y("Score:Q", title="Softmax score", scale=alt.Scale(domain=[0, 1])),
-                        color=alt.Color(
-                            "Method:N",
-                            scale=alt.Scale(
-                                domain=methods,
-                                range=[METHOD_COLORS[m] for m in methods],
-                            ),
-                        ),
-                        xOffset="Method:N",
-                        tooltip=[
-                            alt.Tooltip("Method:N"),
-                            alt.Tooltip("Class:N"),
-                            alt.Tooltip("Score:Q", format=".2%"),
-                        ],
-                    )
-                    .properties(height=340)
-                )
-                st.altair_chart(probability_chart, use_container_width=True)
-                st.download_button(
-                    "Download CIFAR-10 prediction comparison",
-                    data=probability_df.to_csv(index=False).encode("utf-8"),
-                    file_name="neuralforge_cifar10_predictions.csv",
-                    mime="text/csv",
-                )
-        else:
-            st.info(
-                "To enable class predictions, upload the matching linear-probe "
-                "checkpoint(s) in addition to the SSL encoder checkpoint(s)."
-            )
