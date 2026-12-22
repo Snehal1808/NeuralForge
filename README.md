@@ -133,3 +133,10 @@ For Streamlit Community Cloud, select this repository, branch `main`, and main f
 - [View the system architecture](docs/architecture.md)
 
 The PDF is the shareable report artifact; the Markdown report contains the benchmark details in a version-controlled, searchable format.
+
+
+## Representation playground
+
+The Streamlit Benchmark Studio also includes a checkpoint-backed **Representation Playground**. Upload an image and one or more matching NeuralForge `*_best.pt` checkpoints for SimCLR, BYOL, or MoCo. The app extracts frozen ResNet-18 encoder features and reports cosine similarity between the original image representation and its horizontally flipped version.
+
+This is an illustrative representation-consistency diagnostic for one image and one transformation. It is not a class prediction, accuracy metric, or substitute for the multi-seed benchmark. Checkpoints are uploaded by the visitor at runtime and are not bundled with the deployed app.
