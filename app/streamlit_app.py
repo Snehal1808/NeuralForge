@@ -10,6 +10,8 @@ REPORT_PATH = ROOT / "docs" / "benchmark_report.md"
 st.title("🧠 NeuralForge Benchmark Studio")
 st.caption("Multi-seed comparison of SimCLR, BYOL and MoCo on CIFAR-10")
 st.info("Exploratory benchmark: three independent pretraining seeds per method. The official CIFAR-10 test set was reused across experiments; this is not a confirmatory untouched-test evaluation.")
+with st.expander("Experiment protocol and interpretation"):
+    st.markdown("**Dataset:** CIFAR-10 · **Backbone:** ResNet-18 with CIFAR stem · **SSL training:** 20 epochs, batch size 128 · **Pretraining seeds:** 42, 123, 2026.\n\n**Downstream evaluation:** frozen features with a 50-epoch linear probe and cosine k-NN (k=20). Three seeds provide descriptive evidence only; this is not a universal ranking of SSL methods.")
 
 @st.cache_data
 def load_results(path, modified):
@@ -49,18 +51,38 @@ b.metric("Mean score", f'{best["mean_percent"]:.2f}%')
 c.metric("Across-seed SD", f'{best["sample_sd_pp"]:.2f} pp')
 d.metric("Pretraining seeds", "3")
 
+import altair as alt
+
+METHOD_COLORS = {"SimCLR": "#E76F51", "MoCo": "#2A9D8F", "BYOL": "#4C78A8"}
+SEED_ORDER = ["42", "123", "2026"]
+
 left,right = st.columns(2)
 with left:
     st.subheader("Mean performance")
-    st.bar_chart(view.set_index("method")[["mean_percent"]].rename(columns={"mean_percent":"Mean score (%)"}))
-    st.caption("Bars show the mean; sample SD is reported in the table.")
+    mean_chart = alt.Chart(view.assign(method=view["method"].astype(str))).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5).encode(
+        x=alt.X("method:N", sort=["SimCLR", "MoCo", "BYOL"], title=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("mean_percent:Q", title="Mean score (%)", scale=alt.Scale(domain=[0, 100])),
+        color=alt.Color("method:N", scale=alt.Scale(domain=["SimCLR", "MoCo", "BYOL"], range=[METHOD_COLORS[m] for m in ["SimCLR", "MoCo", "BYOL"]]), legend=None),
+        tooltip=[alt.Tooltip("method:N", title="Method"), alt.Tooltip("mean_percent:Q", title="Mean (%)", format=".2f")],
+    ).properties(height=310)
+    st.altair_chart(mean_chart, use_container_width=True)
+    st.caption("Bars show mean performance; sample SD is reported in the results table.")
 with right:
     st.subheader("Seed-wise performance")
-    seed_data = view.set_index("method")[["seed_42","seed_123","seed_2026"]].T
-    seed_data.index = ["42","123","2026"]
-    seed_data.index.name = "Pretraining seed"
-    st.line_chart(seed_data)
-    st.caption("Seed values are identifiers, not a continuous numerical scale.")
+    seed_rows = []
+    for _, row in view.iterrows():
+        for seed, column in [("42", "seed_42"), ("123", "seed_123"), ("2026", "seed_2026")]:
+            seed_rows.append({"method": str(row["method"]), "seed": seed, "score": float(row[column])})
+    seed_frame = pd.DataFrame(seed_rows)
+    seed_chart = alt.Chart(seed_frame).mark_line(point=alt.OverlayMarkDef(filled=True, size=85), strokeWidth=3).encode(
+        x=alt.X("seed:N", sort=["42", "123", "2026"], title="Pretraining seed", axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("score:Q", title="Score (%)", scale=alt.Scale(domain=[0, 100])),
+        color=alt.Color("method:N", scale=alt.Scale(domain=["SimCLR", "MoCo", "BYOL"], range=[METHOD_COLORS[m] for m in ["SimCLR", "MoCo", "BYOL"]]), legend=alt.Legend(title="Method", orient="bottom")),
+        detail="method:N",
+        tooltip=[alt.Tooltip("method:N", title="Method"), alt.Tooltip("seed:N", title="Seed"), alt.Tooltip("score:Q", title="Score (%)", format=".2f")],
+    ).properties(height=310)
+    st.altair_chart(seed_chart, use_container_width=True)
+    st.caption("Seeds are categorical identifiers, shown in the fixed order 42, 123, 2026.")
 
 st.subheader("Selected results")
 table = view[["method","evaluation","metric","mean_percent","sample_sd_pp","seed_42","seed_123","seed_2026"]].rename(columns={
@@ -99,7 +121,10 @@ if REPORT_PATH.exists():
     report = REPORT_PATH.read_text(encoding="utf-8")
     with st.expander("Read benchmark report"):
         st.markdown(report)
-    st.download_button("Download research report", report, "neuralforge_benchmark_report.md", "text/markdown")
+    st.download_button("Download benchmark report (Markdown)", report, "neuralforge_benchmark_report.md", "text/markdown")
 else:
     st.warning("docs/benchmark_report.md not found.")
+PDF_REPORT_PATH = ROOT / "docs" / "NeuralForge_Report.pdf"
+if PDF_REPORT_PATH.exists():
+    st.download_button("Download research report (PDF)", PDF_REPORT_PATH.read_bytes(), "NeuralForge_Report.pdf", "application/pdf")
 st.caption("Three seeds provide descriptive evidence only. Sample standard deviations are not significance tests.")
