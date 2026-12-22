@@ -35,6 +35,7 @@ except Exception as exc:
     st.stop()
 
 methods = ["SimCLR","MoCo","BYOL"]
+METHOD_ORDER = methods
 results = results[results.method.isin(methods)].copy()
 results["method"] = pd.Categorical(results["method"], categories=methods, ordered=True)
 
