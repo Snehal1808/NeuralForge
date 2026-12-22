@@ -318,3 +318,118 @@ if uploaded_image is not None:
             )
 
 
+
+
+# ---------------------------------------------------------------------------
+# Batch representation consistency analysis
+# ---------------------------------------------------------------------------
+st.divider()
+st.header("Batch Representation Analysis")
+st.write(
+    "Evaluate flip consistency across a collection of images. This provides "
+    "a more informative descriptive summary than a single-image example, "
+    "while remaining a transformation-consistency diagnostic rather than an accuracy benchmark."
+)
+batch_images = st.file_uploader(
+    "Upload multiple images (PNG/JPG)",
+    type=["png", "jpg", "jpeg"],
+    accept_multiple_files=True,
+    key="batch_representation_images",
+)
+if batch_images and any(upload is not None for upload in checkpoint_uploads.values()):
+    if st.button("Analyse image batch", key="run_batch_consistency"):
+        from PIL import Image
+        batch_rows = []
+        batch_methods = {
+            method: upload
+            for method, upload in checkpoint_uploads.items()
+            if upload is not None
+        }
+        batch_progress = st.progress(0, text="Starting batch analysis…")
+        total = len(batch_methods) * len(batch_images)
+        completed = 0
+        for method, checkpoint_file in batch_methods.items():
+            try:
+                encoder = load_ssl_encoder(method, checkpoint_file.getvalue())
+            except Exception as exc:
+                st.error(f"{method} checkpoint could not be loaded: {exc}")
+                completed += len(batch_images)
+                batch_progress.progress(min(completed / max(total, 1), 1.0))
+                continue
+            for image_file in batch_images:
+                try:
+                    image_obj = Image.open(image_file).convert("RGB")
+                    similarity, _ = extract_consistency(encoder, image_obj)
+                    batch_rows.append({
+                        "Image": image_file.name,
+                        "Method": method,
+                        "Flip consistency (cosine)": float(similarity),
+                    })
+                except Exception as exc:
+                    st.warning(f"Skipped {image_file.name} for {method}: {exc}")
+                completed += 1
+                batch_progress.progress(
+                    min(completed / max(total, 1), 1.0),
+                    text=f"Processed {completed}/{total} image-method pairs",
+                )
+        batch_progress.empty()
+        if batch_rows:
+            batch_df = pd.DataFrame(batch_rows)
+            summary_df = (
+                batch_df.groupby("Method")["Flip consistency (cosine)"]
+                .agg(["count", "mean", "std", "median"])
+                .reset_index()
+                .rename(columns={
+                    "count": "Images",
+                    "mean": "Mean cosine",
+                    "std": "Sample SD",
+                    "median": "Median cosine",
+                })
+            )
+            st.subheader("Batch summary")
+            st.dataframe(
+                summary_df.style.format({
+                    "Mean cosine": "{:.4f}",
+                    "Sample SD": "{:.4f}",
+                    "Median cosine": "{:.4f}",
+                }, na_rep="—"),
+                use_container_width=True,
+                hide_index=True,
+            )
+            batch_chart = (
+                alt.Chart(batch_df)
+                .mark_boxplot(extent="min-max")
+                .encode(
+                    x=alt.X("Method:N", sort=METHOD_ORDER, title=None),
+                    y=alt.Y("Flip consistency (cosine):Q", scale=alt.Scale(domain=[-1, 1])),
+                    color=alt.Color(
+                        "Method:N",
+                        scale=alt.Scale(
+                            domain=METHOD_ORDER,
+                            range=[METHOD_COLORS[m] for m in METHOD_ORDER],
+                        ),
+                        legend=None,
+                    ),
+                    tooltip=["Method:N", "Flip consistency (cosine):Q"],
+                )
+                .properties(height=320)
+            )
+            st.altair_chart(batch_chart, use_container_width=True)
+            st.caption(
+                "Each point is one uploaded image. Results depend on the selected image collection "
+                "and horizontal-flip transformation; they are not class accuracy or calibrated confidence."
+            )
+            st.download_button(
+                "Download per-image batch results",
+                batch_df.to_csv(index=False).encode("utf-8"),
+                "neuralforge_batch_representation_results.csv",
+                "text/csv",
+            )
+            st.download_button(
+                "Download batch summary",
+                summary_df.to_csv(index=False).encode("utf-8"),
+                "neuralforge_batch_representation_summary.csv",
+                "text/csv",
+            )
+elif batch_images:
+    st.info("Upload at least one SSL checkpoint above to analyse the image batch.")
