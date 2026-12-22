@@ -1,20 +1,5 @@
 # NeuralForge — Self-Supervised Representation Learning
 
-## About
-
-NeuralForge is a hands-on deep learning research project focused on **self-supervised visual representation learning**. It implements three influential approaches—**SimCLR, BYOL, and MoCo**—using PyTorch and a ResNet-18 backbone, then compares the representations they learn on CIFAR-10.
-
-The project brings together model implementation, controlled experiments, downstream benchmarking, reproducibility documentation, and an interactive Streamlit experience. Its goal is to make the mechanics and practical trade-offs of modern self-supervised learning easier to inspect and understand.
-
-**Explore the live application:** [NeuralForge Benchmark Studio](https://neuralforge18.streamlit.app/)
-
-
-NeuralForge is a research-oriented PyTorch project implementing and comparing **SimCLR, BYOL, and Momentum Contrast (MoCo)** for visual representation learning. The completed CIFAR-10 benchmark evaluates frozen ResNet-18 representations using linear probing and cosine k-nearest-neighbor (k-NN) classification across three independent pretraining seeds.
-
-> **Benchmark snapshot:** 9 independent SSL pretraining runs (3 methods × seeds 42, 123, 2026), 20 epochs per run. SimCLR achieved the strongest mean downstream results in this specific CIFAR-10 / ResNet-18 setup. See the [full research report](docs/benchmark_report.md) for methodology, seed-wise results, and limitations.
-
-**Live demo:** [NeuralForge Benchmark Studio](https://neuralforge18.streamlit.app/)  
-
 ## Results at a glance
 
 Mean ± sample standard deviation across three **pretraining seeds**. Scores are percentages; standard deviations are percentage points.
