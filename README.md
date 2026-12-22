@@ -128,4 +128,8 @@ For Streamlit Community Cloud, select this repository, branch `main`, and main f
 
 ## Detailed report
 
-See [docs/benchmark_report.md](docs/benchmark_report.md) for the full experimental setup, seed-wise results, interpretation, limitations, and recommended next experiments.
+- [Download the research report (PDF)](docs/NeuralForge_Report.pdf)
+- [Read the benchmark report (Markdown)](docs/benchmark_report.md)
+- [View the system architecture](docs/architecture.md)
+
+The PDF is the shareable report artifact; the Markdown report contains the benchmark details in a version-controlled, searchable format.
