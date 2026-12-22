@@ -223,7 +223,7 @@ uploaded_image = st.file_uploader(
 )
 checkpoint_columns = st.columns(3)
 checkpoint_uploads = {}
-for column, method in zip(checkpoint_columns, METHOD_ORDER):
+for column, method in zip(checkpoint_columns, methods):
     with column:
         checkpoint_uploads[method] = st.file_uploader(
             f"{method} best checkpoint (.pt)",
