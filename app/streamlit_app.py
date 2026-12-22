@@ -128,3 +128,188 @@ PDF_REPORT_PATH = ROOT / "docs" / "NeuralForge_Report.pdf"
 if PDF_REPORT_PATH.exists():
     st.download_button("Download research report (PDF)", PDF_REPORT_PATH.read_bytes(), "NeuralForge_Report.pdf", "application/pdf")
 st.caption("Three seeds provide descriptive evidence only. Sample standard deviations are not significance tests.")
+
+
+# ---------------------------------------------------------------------------
+# Representation playground: checkpoint-backed feature consistency
+# ---------------------------------------------------------------------------
+st.divider()
+st.header("Representation Playground")
+st.write(
+    "Upload a CIFAR-10-sized image and one or more trained SSL checkpoints. "
+    "The playground extracts the frozen encoder representation and measures "
+    "how similar it remains after a horizontal flip. It does not produce a "
+    "supervised class prediction."
+)
+
+with st.expander("How this experiment works", expanded=False):
+    st.markdown(
+        """
+        1. The uploaded image is resized to 32 × 32 and normalized with CIFAR-10 statistics.
+        2. Each selected checkpoint is loaded into its matching ResNet-18 SSL architecture.
+        3. The encoder extracts features for the original image and its horizontal flip.
+        4. Cosine similarity between the two feature vectors is reported as a simple
+           representation-consistency diagnostic.
+
+        Higher similarity means the representation changed less under this particular
+        transformation. It is **not** a classification confidence score or proof that
+        one method has universally better representations.
+        """
+    )
+
+@st.cache_resource(show_spinner="Loading SSL encoder…")
+def load_ssl_encoder(method: str, checkpoint_bytes: bytes):
+    import io
+    import torch
+    from neuralforge.models.simclr import SimCLR
+    from neuralforge.models.byol import BYOL
+    from neuralforge.models.moco import MoCo
+
+    constructors = {
+        "SimCLR": lambda: SimCLR(
+            backbone="resnet18", projection_dim=128, hidden_dim=512, image_size=32
+        ),
+        "BYOL": lambda: BYOL(
+            backbone="resnet18", projection_dim=256, hidden_dim=512,
+            predictor_hidden_dim=512, image_size=32, base_momentum=0.996
+        ),
+        "MoCo": lambda: MoCo(
+            backbone="resnet18", projection_dim=128, queue_size=4096,
+            momentum=0.999, image_size=32
+        ),
+    }
+    model = constructors[method]()
+    checkpoint = torch.load(io.BytesIO(checkpoint_bytes), map_location="cpu", weights_only=False)
+    state = checkpoint.get("model", checkpoint)
+    model.load_state_dict(state, strict=True)
+    model.eval()
+
+    if method == "SimCLR":
+        encoder = model.encoder
+    elif method == "BYOL":
+        encoder = model.online_encoder
+    else:
+        encoder = model.query_encoder
+    encoder.eval()
+    return encoder
+
+
+def extract_consistency(encoder, image):
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+    from PIL import Image
+    from torchvision import transforms
+
+    image = image.convert("RGB").resize((32, 32))
+    flipped = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize((0.4914, 0.4822, 0.4465), (0.2470, 0.2435, 0.2616)),
+    ])
+    x1 = transform(image).unsqueeze(0)
+    x2 = transform(flipped).unsqueeze(0)
+    with torch.inference_mode():
+        z1 = F.normalize(encoder(x1), dim=1)
+        z2 = F.normalize(encoder(x2), dim=1)
+        similarity = F.cosine_similarity(z1, z2).item()
+    return similarity, z1.squeeze(0).cpu().numpy()
+
+
+uploaded_image = st.file_uploader(
+    "Upload an image for representation analysis",
+    type=["png", "jpg", "jpeg"],
+    key="representation_image",
+)
+checkpoint_columns = st.columns(3)
+checkpoint_uploads = {}
+for column, method in zip(checkpoint_columns, METHOD_ORDER):
+    with column:
+        checkpoint_uploads[method] = st.file_uploader(
+            f"{method} best checkpoint (.pt)",
+            type=["pt"],
+            key=f"representation_checkpoint_{method.lower()}",
+            help="Use the matching *_best.pt checkpoint from your NeuralForge training run.",
+        )
+
+if uploaded_image is not None:
+    from PIL import Image
+    image = Image.open(uploaded_image).convert("RGB")
+    st.image(image, caption="Uploaded input image", width=220)
+
+    selected_uploads = {
+        method: uploaded
+        for method, uploaded in checkpoint_uploads.items()
+        if uploaded is not None
+    }
+    if not selected_uploads:
+        st.info("Upload at least one trained checkpoint to run representation analysis.")
+    elif st.button("Analyse representations", type="primary"):
+        scores = []
+        feature_rows = []
+        progress = st.progress(0, text="Preparing representation analysis…")
+        for index, (method, uploaded) in enumerate(selected_uploads.items(), start=1):
+            try:
+                encoder = load_ssl_encoder(method, uploaded.getvalue())
+                similarity, features = extract_consistency(encoder, image)
+                scores.append({"Method": method, "Flip consistency (cosine)": similarity})
+                feature_rows.append({
+                    "Method": method,
+                    "Feature dimension": int(features.shape[0]),
+                    "L2 norm": float((features ** 2).sum() ** 0.5),
+                })
+            except Exception as exc:
+                st.error(
+                    f"{method} checkpoint could not be loaded or evaluated. "
+                    f"Check that it is the matching NeuralForge ResNet-18 checkpoint. Details: {exc}"
+                )
+            progress.progress(
+                index / len(selected_uploads),
+                text=f"Processed {method} ({index}/{len(selected_uploads)})",
+            )
+        progress.empty()
+
+        if scores:
+            score_frame = pd.DataFrame(scores)
+            st.subheader("Representation consistency")
+            st.dataframe(
+                score_frame.style.format({"Flip consistency (cosine)": "{:.4f}"}),
+                use_container_width=True,
+                hide_index=True,
+            )
+            score_chart = (
+                alt.Chart(score_frame)
+                .mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5)
+                .encode(
+                    x=alt.X("Method:N", sort=METHOD_ORDER, title=None, axis=alt.Axis(labelAngle=0)),
+                    y=alt.Y(
+                        "Flip consistency (cosine):Q",
+                        scale=alt.Scale(domain=[-1, 1]),
+                        title="Cosine similarity",
+                    ),
+                    color=alt.Color(
+                        "Method:N",
+                        scale=alt.Scale(
+                            domain=METHOD_ORDER,
+                            range=[METHOD_COLORS[m] for m in METHOD_ORDER],
+                        ),
+                        legend=None,
+                    ),
+                    tooltip=[
+                        alt.Tooltip("Method:N"),
+                        alt.Tooltip("Flip consistency (cosine):Q", format=".4f"),
+                    ],
+                )
+                .properties(height=280)
+            )
+            st.altair_chart(score_chart, use_container_width=True)
+            st.caption(
+                "This is a single-image, single-transformation diagnostic. "
+                "Do not interpret it as an accuracy metric or as a replacement for the benchmark."
+            )
+            st.download_button(
+                "Download representation analysis CSV",
+                data=score_frame.to_csv(index=False).encode("utf-8"),
+                file_name="neuralforge_representation_consistency.csv",
+                mime="text/csv",
+            )
