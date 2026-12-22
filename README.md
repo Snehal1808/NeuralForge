@@ -114,6 +114,18 @@ The CIFAR stem adapts ResNet for small 32×32 images. This repository is an educ
 - Grill et al., *Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning*, NeurIPS 2020.
 - He et al., *Momentum Contrast for Unsupervised Visual Representation Learning*, CVPR 2020.
 
+## Benchmark dashboard
+
+The interactive Streamlit dashboard reads the committed benchmark table and report directly from `docs/`. It supports filtering by downstream evaluation and metric, comparing mean scores and individual pretraining seeds, viewing aggregate tables, and downloading the CSV and research report. It also accepts an optional epoch-level training-metrics CSV to plot an individual run.
+
+Run locally:
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+For Streamlit Community Cloud, select this repository, branch `main`, and main file `app/streamlit_app.py`. The dashboard does not need model checkpoints or GPU access. See [the architecture guide](docs/architecture.md) for the system flow and deployment settings.
+
 ## Detailed report
 
 See [docs/benchmark_report.md](docs/benchmark_report.md) for the full experimental setup, seed-wise results, interpretation, limitations, and recommended next experiments.
